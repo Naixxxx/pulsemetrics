@@ -1,0 +1,2 @@
+NAMESPACE      NAME           REFERENCE                 TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+pulsemetrics   pulsemetrics   Deployment/pulsemetrics   cpu: 1%/70%   2         5         3          15m

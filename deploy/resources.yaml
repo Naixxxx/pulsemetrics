@@ -1,0 +1,1953 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: pulsemetrics
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: redis
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: redis
+      template:
+        metadata:
+          labels:
+            app: redis
+        spec:
+          containers:
+            - name: redis
+              image: redis:7.4-alpine
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 6379
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              readinessProbe:
+                periodSeconds: 5
+                tcpSocket:
+                  port: 6379
+          automountServiceAccountToken: false
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: redis
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: redis
+      ports:
+        - port: 6379
+          targetPort: 6379
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: pulsemetrics
+      namespace: pulsemetrics
+    spec:
+      replicas: 2
+      selector:
+        matchLabels:
+          app: pulsemetrics
+      template:
+        metadata:
+          labels:
+            app: pulsemetrics
+        spec:
+          containers:
+            - name: api
+              image: pulsemetrics:local
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 8080
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 32Mi
+              env:
+                - name: HTTP_ADDR
+                  value: :8080
+                - name: REDIS_ADDR
+                  value: redis:6379
+              readinessProbe:
+                periodSeconds: 5
+                httpGet:
+                  path: /readyz
+                  port: 8080
+          automountServiceAccountToken: false
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: pulsemetrics
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: pulsemetrics
+      ports:
+        - port: 8080
+          targetPort: 8080
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: api-pods
+      namespace: pulsemetrics
+    spec:
+      clusterIP: None
+      selector:
+        app: pulsemetrics
+      ports:
+        - port: 8080
+  - apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: pulsemetrics
+      namespace: pulsemetrics
+    spec:
+      minReplicas: 2
+      maxReplicas: 5
+      scaleTargetRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: pulsemetrics
+      metrics:
+        - type: Resource
+          resource:
+            name: cpu
+            target:
+              type: Utilization
+              averageUtilization: 70
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: ingress
+      namespace: pulsemetrics
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: pulsemetrics-ingress
+    rules:
+      - apiGroups:
+          - ""
+        resources:
+          - services
+          - secrets
+          - endpoints
+          - pods
+          - namespaces
+          - nodes
+          - configmaps
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - discovery.k8s.io
+        resources:
+          - endpointslices
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - networking.k8s.io
+        resources:
+          - ingresses
+          - ingressclasses
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - ""
+        resources:
+          - events
+        verbs:
+          - create
+          - patch
+          - update
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: pulsemetrics-ingress
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: pulsemetrics-ingress
+    subjects:
+      - kind: ServiceAccount
+        name: ingress
+        namespace: pulsemetrics
+  - apiVersion: networking.k8s.io/v1
+    kind: IngressClass
+    metadata:
+      name: pulsemetrics
+    spec:
+      controller: nginx.org/ingress-controller
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ingress
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: ingress
+      template:
+        metadata:
+          labels:
+            app: ingress
+        spec:
+          containers:
+            - name: ingress
+              image: nginx/nginx-ingress:5.3.0
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 80
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              args:
+                - -ingress-class=pulsemetrics
+                - -watch-namespace=pulsemetrics
+                - -enable-custom-resources=false
+                - -enable-leader-election=false
+                - -enable-snippets
+                - -report-ingress-status=false
+              readinessProbe:
+                periodSeconds: 5
+                tcpSocket:
+                  port: 80
+              env:
+                - name: POD_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: POD_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.name
+          automountServiceAccountToken: true
+          serviceAccountName: ingress
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ingress
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: ingress
+      ports:
+        - port: 80
+          targetPort: 80
+          nodePort: 30080
+      type: NodePort
+  - apiVersion: networking.k8s.io/v1
+    kind: Ingress
+    metadata:
+      name: pulsemetrics
+      namespace: pulsemetrics
+      annotations:
+        nginx.org/server-snippets: server_name 127.0.0.1;
+    spec:
+      ingressClassName: pulsemetrics
+      rules:
+        - host: localhost
+          http:
+            paths:
+              - path: /
+                pathType: Prefix
+                backend:
+                  service:
+                    name: pulsemetrics
+                    port:
+                      number: 8080
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: prometheus
+      namespace: pulsemetrics
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: pulsemetrics-prometheus
+    rules:
+      - apiGroups:
+          - ""
+        resources:
+          - nodes/proxy
+        verbs:
+          - get
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: pulsemetrics-prometheus
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: pulsemetrics-prometheus
+    subjects:
+      - kind: ServiceAccount
+        name: prometheus
+        namespace: pulsemetrics
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: prom-config
+      namespace: pulsemetrics
+    data:
+      prometheus.yml: |
+        global:
+          scrape_interval: 5s
+        rule_files: [/etc/prometheus/rules.yml]
+        alerting:
+          alertmanagers:
+          - static_configs:
+            - targets: ['alertmanager:9093']
+        scrape_configs:
+        - job_name: pulsemetrics
+          dns_sd_configs:
+          - names: [api-pods.pulsemetrics.svc.cluster.local]
+            type: A
+            port: 8080
+            refresh_interval: 5s
+        - job_name: kube-state-metrics
+          static_configs:
+          - targets: ['kube-state-metrics:8080']
+        - job_name: cadvisor
+          scheme: https
+          metrics_path: /api/v1/nodes/pulsemetrics-control-plane/proxy/metrics/cadvisor
+          authorization:
+            credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+          tls_config:
+            ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          static_configs:
+          - targets: ['kubernetes.default.svc:443']
+      rules.yml: |
+        groups:
+          - name: pulsemetrics
+            interval: 5s
+            rules:
+              - record: pulse:ingest_requests:rate1m
+                expr: sum(rate(pulse_http_requests_total{route="ingest",status="200"}[1m]))
+              - record: pulse:ingest_latency_seconds:p95
+                expr: histogram_quantile(0.95, sum by (le) (rate(pulse_http_duration_seconds_bucket{route="ingest"}[1m])))
+              - record: pulse:anomalies:ratio1m
+                expr: sum(rate(pulse_anomalies_total[1m])) / sum(rate(pulse_evaluated_total[1m]))
+              - alert: PulseAnomalyBurst
+                expr: round(sum(increase(pulse_anomalies_total[1m]))) > 5
+                labels:
+                  severity: warning
+                  service: pulsemetrics
+                annotations:
+                  summary: За последнюю минуту обнаружено более пяти аномальных событий
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: prometheus
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: prometheus
+      template:
+        metadata:
+          labels:
+            app: prometheus
+        spec:
+          containers:
+            - name: prometheus
+              image: prom/prometheus:v3.10.0
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 9090
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              volumeMounts:
+                - name: prom-config
+                  mountPath: /etc/prometheus
+                  readOnly: true
+              readinessProbe:
+                periodSeconds: 5
+                httpGet:
+                  path: /-/ready
+                  port: 9090
+          automountServiceAccountToken: true
+          serviceAccountName: prometheus
+          volumes:
+            - name: prom-config
+              configMap:
+                name: prom-config
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: prometheus
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: prometheus
+      ports:
+        - port: 9090
+          targetPort: 9090
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: alert-config
+      namespace: pulsemetrics
+    data:
+      alertmanager.yml: |
+        route:
+          receiver: local
+        receivers:
+        - name: local
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: alertmanager
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: alertmanager
+      template:
+        metadata:
+          labels:
+            app: alertmanager
+        spec:
+          containers:
+            - name: alertmanager
+              image: prom/alertmanager:v0.30.1
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 9093
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              volumeMounts:
+                - name: alert-config
+                  mountPath: /etc/alertmanager
+                  readOnly: true
+              readinessProbe:
+                periodSeconds: 5
+                httpGet:
+                  path: /-/ready
+                  port: 9093
+          automountServiceAccountToken: false
+          volumes:
+            - name: alert-config
+              configMap:
+                name: alert-config
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: alertmanager
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: alertmanager
+      ports:
+        - port: 9093
+          targetPort: 9093
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: kube-state-metrics
+      namespace: pulsemetrics
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: pulsemetrics-kube-state-metrics
+    rules:
+      - apiGroups:
+          - ""
+        resources:
+          - pods
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - apps
+        resources:
+          - deployments
+        verbs:
+          - get
+          - list
+          - watch
+      - apiGroups:
+          - autoscaling
+        resources:
+          - horizontalpodautoscalers
+        verbs:
+          - get
+          - list
+          - watch
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: pulsemetrics-kube-state-metrics
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: pulsemetrics-kube-state-metrics
+    subjects:
+      - kind: ServiceAccount
+        name: kube-state-metrics
+        namespace: pulsemetrics
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: kube-state-metrics
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: kube-state-metrics
+      template:
+        metadata:
+          labels:
+            app: kube-state-metrics
+        spec:
+          containers:
+            - name: kube-state-metrics
+              image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.18.0
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 8080
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              args:
+                - --resources=pods,deployments,horizontalpodautoscalers
+                - --namespaces=pulsemetrics
+              readinessProbe:
+                periodSeconds: 5
+                tcpSocket:
+                  port: 8080
+          automountServiceAccountToken: true
+          serviceAccountName: kube-state-metrics
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: kube-state-metrics
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: kube-state-metrics
+      ports:
+        - port: 8080
+          targetPort: 8080
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: dashboard-files
+      namespace: pulsemetrics
+    data:
+      analytics.json: |
+        {
+          "uid": "pulse-analytics",
+          "title": "PulseMetrics · Прогноз и аномалии",
+          "tags": [
+            "pulsemetrics"
+          ],
+          "schemaVersion": 39,
+          "version": 1,
+          "refresh": "5s",
+          "time": {
+            "from": "now-15m",
+            "to": "now"
+          },
+          "timezone": "browser",
+          "panels": [
+            {
+              "type": "stat",
+              "title": "Доля аномальных событий",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse:anomalies:ratio1m",
+                  "legendFormat": "Аномалии",
+                  "range": true
+                }
+              ],
+              "id": 1,
+              "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "stat",
+              "title": "Проверено за минуту",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(increase(pulse_evaluated_total[1m]))",
+                  "legendFormat": "Проверено",
+                  "range": true
+                }
+              ],
+              "id": 2,
+              "gridPos": {
+                "x": 8,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "stat",
+              "title": "Аномалии за минуту",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 6
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "round(sum(increase(pulse_anomalies_total[1m])))",
+                  "legendFormat": "Аномалии",
+                  "range": true
+                }
+              ],
+              "id": 3,
+              "gridPos": {
+                "x": 16,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Источник 0 · CPU",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse_observed{signal=\"cpu\"}",
+                  "legendFormat": "Измерение · {{instance}}",
+                  "range": true
+                },
+                {
+                  "refId": "B",
+                  "expr": "pulse_forecast{signal=\"cpu\"}",
+                  "legendFormat": "Прогноз · {{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 4,
+              "gridPos": {
+                "x": 0,
+                "y": 4,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Источник 0 · RPS",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse_observed{signal=\"rps\"}",
+                  "legendFormat": "Измерение · {{instance}}",
+                  "range": true
+                },
+                {
+                  "refId": "B",
+                  "expr": "pulse_forecast{signal=\"rps\"}",
+                  "legendFormat": "Прогноз · {{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 5,
+              "gridPos": {
+                "x": 12,
+                "y": 4,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Доля аномалий после прогрева",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percentunit",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse:anomalies:ratio1m",
+                  "legendFormat": "Все источники",
+                  "range": true
+                }
+              ],
+              "id": 6,
+              "gridPos": {
+                "x": 0,
+                "y": 13,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Аномальные события за минуту",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 5
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "dashed"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "round(sum(increase(pulse_anomalies_total[1m])))",
+                  "legendFormat": "События",
+                  "range": true
+                }
+              ],
+              "id": 7,
+              "gridPos": {
+                "x": 12,
+                "y": 13,
+                "w": 12,
+                "h": 9
+              }
+            }
+          ]
+        }
+      resources.json: |
+        {
+          "uid": "pulse-resources",
+          "title": "PulseMetrics · Ресурсы и масштабирование",
+          "tags": [
+            "pulsemetrics"
+          ],
+          "schemaVersion": 39,
+          "version": 1,
+          "refresh": "5s",
+          "time": {
+            "from": "now-15m",
+            "to": "now"
+          },
+          "timezone": "browser",
+          "panels": [
+            {
+              "type": "timeseries",
+              "title": "Реплики Deployment",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "kube_deployment_status_replicas_ready{namespace=\"pulsemetrics\",deployment=\"pulsemetrics\"}",
+                  "legendFormat": "Готовы",
+                  "range": true
+                },
+                {
+                  "refId": "B",
+                  "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"pulsemetrics\",horizontalpodautoscaler=\"pulsemetrics\"}",
+                  "legendFormat": "Запрошено HPA",
+                  "range": true
+                }
+              ],
+              "id": 1,
+              "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Загрузка CPU относительно запроса",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "percent",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "orange",
+                        "value": 70
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "dashed"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "100 * sum(rate(container_cpu_usage_seconds_total{namespace=\"pulsemetrics\",container=\"api\"}[1m])) / sum(kube_pod_container_resource_requests{namespace=\"pulsemetrics\",container=\"api\",resource=\"cpu\"})",
+                  "legendFormat": "CPU",
+                  "range": true
+                }
+              ],
+              "id": 2,
+              "gridPos": {
+                "x": 12,
+                "y": 0,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Память процесса Go",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "process_resident_memory_bytes{job=\"pulsemetrics\"}",
+                  "legendFormat": "{{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 3,
+              "gridPos": {
+                "x": 0,
+                "y": 9,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Горутины",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "go_goroutines{job=\"pulsemetrics\"}",
+                  "legendFormat": "{{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 4,
+              "gridPos": {
+                "x": 12,
+                "y": 9,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Чтение сводок Redis",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum by (outcome) (rate(pulse_cache_total[1m]))",
+                  "legendFormat": "{{outcome}}",
+                  "range": true
+                }
+              ],
+              "id": 5,
+              "gridPos": {
+                "x": 0,
+                "y": 18,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Оперативная память Redis",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "bytes",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "container_memory_working_set_bytes{namespace=\"pulsemetrics\",container=\"redis\"}",
+                  "legendFormat": "{{pod}}",
+                  "range": true
+                }
+              ],
+              "id": 6,
+              "gridPos": {
+                "x": 12,
+                "y": 18,
+                "w": 12,
+                "h": 9
+              }
+            }
+          ]
+        }
+      traffic.json: |
+        {
+          "uid": "pulse-traffic",
+          "title": "PulseMetrics · HTTP и задержки",
+          "tags": [
+            "pulsemetrics"
+          ],
+          "schemaVersion": 39,
+          "version": 1,
+          "refresh": "5s",
+          "time": {
+            "from": "now-15m",
+            "to": "now"
+          },
+          "timezone": "browser",
+          "panels": [
+            {
+              "type": "stat",
+              "title": "Успешные записи",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse:ingest_requests:rate1m",
+                  "legendFormat": "RPS",
+                  "range": true
+                }
+              ],
+              "id": 1,
+              "gridPos": {
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "stat",
+              "title": "Задержка p95",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse:ingest_latency_seconds:p95",
+                  "legendFormat": "p95",
+                  "range": true
+                }
+              ],
+              "id": 2,
+              "gridPos": {
+                "x": 8,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "stat",
+              "title": "Ошибки записи",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.01
+                      }
+                    ]
+                  },
+                  "min": 0
+                },
+                "overrides": []
+              },
+              "options": {
+                "reduceOptions": {
+                  "calcs": [
+                    "lastNotNull"
+                  ],
+                  "values": false
+                },
+                "colorMode": "value",
+                "graphMode": "area",
+                "textMode": "value"
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum(rate(pulse_http_requests_total{route=\"ingest\",status!~\"2..\"}[1m])) or vector(0)",
+                  "legendFormat": "Ошибки",
+                  "range": true
+                }
+              ],
+              "id": 3,
+              "gridPos": {
+                "x": 16,
+                "y": 0,
+                "w": 8,
+                "h": 4
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Входящий поток по экземплярам",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum by (instance) (rate(pulse_http_requests_total{route=\"ingest\"}[1m]))",
+                  "legendFormat": "{{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 4,
+              "gridPos": {
+                "x": 0,
+                "y": 4,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Время обработки записи",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 0.05
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "dashed"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "histogram_quantile(0.5, sum by (le) (rate(pulse_http_duration_seconds_bucket{route=\"ingest\"}[1m])))",
+                  "legendFormat": "p50",
+                  "range": true
+                },
+                {
+                  "refId": "B",
+                  "expr": "histogram_quantile(0.95, sum by (le) (rate(pulse_http_duration_seconds_bucket{route=\"ingest\"}[1m])))",
+                  "legendFormat": "p95",
+                  "range": true
+                },
+                {
+                  "refId": "C",
+                  "expr": "histogram_quantile(0.99, sum by (le) (rate(pulse_http_duration_seconds_bucket{route=\"ingest\"}[1m])))",
+                  "legendFormat": "p99",
+                  "range": true
+                }
+              ],
+              "id": 5,
+              "gridPos": {
+                "x": 12,
+                "y": 4,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Ответы HTTP",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "reqps",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "sum by (route,status) (rate(pulse_http_requests_total[1m]))",
+                  "legendFormat": "{{route}} · {{status}}",
+                  "range": true
+                }
+              ],
+              "id": 6,
+              "gridPos": {
+                "x": 0,
+                "y": 13,
+                "w": 12,
+                "h": 9
+              }
+            },
+            {
+              "type": "timeseries",
+              "title": "Очередь заданий",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "pulse-prometheus"
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "short",
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      }
+                    ]
+                  },
+                  "min": 0,
+                  "custom": {
+                    "drawStyle": "line",
+                    "fillOpacity": 10,
+                    "lineWidth": 2,
+                    "showPoints": "never",
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "targets": [
+                {
+                  "refId": "A",
+                  "expr": "pulse_queue_depth",
+                  "legendFormat": "{{instance}}",
+                  "range": true
+                }
+              ],
+              "id": 7,
+              "gridPos": {
+                "x": 12,
+                "y": 13,
+                "w": 12,
+                "h": 9
+              }
+            }
+          ]
+        }
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: dashboard-provider
+      namespace: pulsemetrics
+    data:
+      provider.yaml: |
+        apiVersion: 1
+        providers:
+        - name: PulseMetrics
+          type: file
+          options:
+            path: /etc/pulse-dashboards
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: datasource
+      namespace: pulsemetrics
+    data:
+      prometheus.yaml: |
+        apiVersion: 1
+        datasources:
+        - name: Prometheus
+          uid: pulse-prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: grafana
+      namespace: pulsemetrics
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: grafana
+      template:
+        metadata:
+          labels:
+            app: grafana
+        spec:
+          containers:
+            - name: grafana
+              image: grafana/grafana:12.3.1
+              imagePullPolicy: IfNotPresent
+              ports:
+                - containerPort: 3000
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 32Mi
+              env:
+                - name: GF_AUTH_ANONYMOUS_ENABLED
+                  value: "true"
+                - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+                  value: Viewer
+                - name: GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION
+                  value: "true"
+                - name: GF_ANALYTICS_REPORTING_ENABLED
+                  value: "false"
+              volumeMounts:
+                - name: dashboard-files
+                  mountPath: /etc/pulse-dashboards
+                  readOnly: true
+                - name: dashboard-provider
+                  mountPath: /etc/grafana/provisioning/dashboards
+                  readOnly: true
+                - name: datasource
+                  mountPath: /etc/grafana/provisioning/datasources
+                  readOnly: true
+              readinessProbe:
+                periodSeconds: 5
+                httpGet:
+                  path: /api/health
+                  port: 3000
+          automountServiceAccountToken: false
+          volumes:
+            - name: dashboard-files
+              configMap:
+                name: dashboard-files
+            - name: dashboard-provider
+              configMap:
+                name: dashboard-provider
+            - name: datasource
+              configMap:
+                name: datasource
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: grafana
+      namespace: pulsemetrics
+    spec:
+      selector:
+        app: grafana
+      ports:
+        - port: 3000
+          targetPort: 3000

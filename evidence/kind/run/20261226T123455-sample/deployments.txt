@@ -1,0 +1,11 @@
+NAMESPACE            NAME                     READY   UP-TO-DATE   AVAILABLE   AGE
+kube-system          coredns                  2/2     2            2           19m
+kube-system          metrics-server           1/1     1            1           16m
+local-path-storage   local-path-provisioner   1/1     1            1           19m
+pulsemetrics         alertmanager             1/1     1            1           16m
+pulsemetrics         grafana                  1/1     1            1           16m
+pulsemetrics         ingress                  1/1     1            1           16m
+pulsemetrics         kube-state-metrics       1/1     1            1           16m
+pulsemetrics         prometheus               1/1     1            1           16m
+pulsemetrics         pulsemetrics             4/4     4            4           16m
+pulsemetrics         redis                    1/1     1            1           16m

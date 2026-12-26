@@ -1,0 +1,59 @@
+Sat Dec 26 12:19:53 PM UTC 2026
+NAME                         STATUS   ROLES           AGE     VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION   CONTAINER-RUNTIME
+pulsemetrics-control-plane   Ready    control-plane   4m45s   v1.35.0   172.20.0.2    <none>        Debian GNU/Linux 12 (bookworm)   6.18.33          containerd://2.2.0
+NAME                                 READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS           IMAGES                                                          SELECTOR
+deployment.apps/alertmanager         1/1     1            1           62s   alertmanager         prom/alertmanager:v0.30.1                                       app=alertmanager
+deployment.apps/grafana              1/1     1            1           62s   grafana              grafana/grafana:12.3.1                                          app=grafana
+deployment.apps/ingress              1/1     1            1           62s   ingress              nginx/nginx-ingress:5.3.0                                       app=ingress
+deployment.apps/kube-state-metrics   1/1     1            1           62s   kube-state-metrics   registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.18.0   app=kube-state-metrics
+deployment.apps/prometheus           1/1     1            1           62s   prometheus           prom/prometheus:v3.10.0                                         app=prometheus
+deployment.apps/pulsemetrics         5/5     5            5           63s   api                  pulsemetrics:local                                              app=pulsemetrics
+deployment.apps/redis                1/1     1            1           63s   redis                redis:7.4-alpine                                                app=redis
+
+NAME                         TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)        AGE   SELECTOR
+service/alertmanager         ClusterIP   10.96.93.115    <none>        9093/TCP       62s   app=alertmanager
+service/api-pods             ClusterIP   None            <none>        8080/TCP       62s   app=pulsemetrics
+service/grafana              ClusterIP   10.96.174.20    <none>        3000/TCP       62s   app=grafana
+service/ingress              NodePort    10.96.115.184   <none>        80:30080/TCP   62s   app=ingress
+service/kube-state-metrics   ClusterIP   10.96.240.133   <none>        8080/TCP       62s   app=kube-state-metrics
+service/prometheus           ClusterIP   10.96.221.145   <none>        9090/TCP       62s   app=prometheus
+service/pulsemetrics         ClusterIP   10.96.2.46      <none>        8080/TCP       63s   app=pulsemetrics
+service/redis                ClusterIP   10.96.204.139   <none>        6379/TCP       63s   app=redis
+
+NAME                                     CLASS          HOSTS       ADDRESS   PORTS   AGE
+ingress.networking.k8s.io/pulsemetrics   pulsemetrics   localhost             80      62s
+
+NAME                                               REFERENCE                 TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/pulsemetrics   Deployment/pulsemetrics   cpu: 386%/70%   1         5         4          62s
+
+NAME                                      READY   STATUS    RESTARTS   AGE   IP            NODE                         NOMINATED NODE   READINESS GATES
+pod/alertmanager-65cdf5b648-z52ws         1/1     Running   0          62s   10.244.0.10   pulsemetrics-control-plane   <none>           <none>
+pod/grafana-7d5dd9dccb-w2fh7              1/1     Running   0          62s   10.244.0.12   pulsemetrics-control-plane   <none>           <none>
+pod/ingress-77f6f6d78-d8jfq               1/1     Running   0          62s   10.244.0.8    pulsemetrics-control-plane   <none>           <none>
+pod/kube-state-metrics-567c9dc878-8s5w9   1/1     Running   0          62s   10.244.0.11   pulsemetrics-control-plane   <none>           <none>
+pod/prometheus-778ddd9595-xlgqd           1/1     Running   0          62s   10.244.0.9    pulsemetrics-control-plane   <none>           <none>
+pod/pulsemetrics-7f6745c898-bwc59         1/1     Running   0          2s    10.244.0.16   pulsemetrics-control-plane   <none>           <none>
+pod/pulsemetrics-7f6745c898-lsmq7         1/1     Running   0          63s   10.244.0.7    pulsemetrics-control-plane   <none>           <none>
+pod/pulsemetrics-7f6745c898-smtr8         1/1     Running   0          17s   10.244.0.14   pulsemetrics-control-plane   <none>           <none>
+pod/pulsemetrics-7f6745c898-wctsz         1/1     Running   0          17s   10.244.0.13   pulsemetrics-control-plane   <none>           <none>
+pod/pulsemetrics-7f6745c898-zjhnc         1/1     Running   0          17s   10.244.0.15   pulsemetrics-control-plane   <none>           <none>
+pod/redis-5c64cb7f86-h95zx                1/1     Running   0          63s   10.244.0.6    pulsemetrics-control-plane   <none>           <none>
+NAME                                  CPU(cores)   MEMORY(bytes)   
+alertmanager-65cdf5b648-z52ws         2m           43Mi            
+grafana-7d5dd9dccb-w2fh7              5m           106Mi           
+ingress-77f6f6d78-d8jfq               127m         47Mi            
+kube-state-metrics-567c9dc878-8s5w9   1m           11Mi            
+prometheus-778ddd9595-xlgqd           7m           156Mi           
+pulsemetrics-7f6745c898-lsmq7         405m         23Mi            
+pulsemetrics-7f6745c898-smtr8         127m         8Mi             
+pulsemetrics-7f6745c898-wctsz         126m         9Mi             
+pulsemetrics-7f6745c898-zjhnc         130m         9Mi             
+redis-5c64cb7f86-h95zx                55m          24Mi            
+NAME                     SERVICE                      AVAILABLE   AGE
+v1beta1.metrics.k8s.io   kube-system/metrics-server   True        79s
+PONG
+HTTP/1.1 204 No Content
+Server: nginx/1.29.3
+Date: Sat, 26 Dec 2026 12:19:54 GMT
+Connection: keep-alive
+

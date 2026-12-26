@@ -1,0 +1,5 @@
+2026-12-26T12:34:25Z start: 50 users, 301 seconds
+2026-12-26T12:39:26Z end: 50 users
+2026-12-26T12:39:26Z start: 125 users, 301 seconds
+2026-12-26T12:44:27Z end: 125 users
+2026-12-26T12:44:28Z load result: exit 0; see summary.json and availability notes

@@ -1,0 +1,16 @@
+go vet ./...
+REQUIRE_REDIS=1 go test -count=1 -race -v ./...
+?   	pulsemetrics/cmd/pulse	[no test files]
+=== RUN   TestWindow
+--- PASS: TestWindow (0.00s)
+=== RUN   TestFlatSignal
+--- PASS: TestFlatSignal (0.00s)
+PASS
+ok  	pulsemetrics/internal/analytics	1.007s
+=== RUN   TestReplicas
+--- PASS: TestReplicas (0.19s)
+=== RUN   TestDependencyFailure
+--- PASS: TestDependencyFailure (0.00s)
+PASS
+ok  	pulsemetrics/internal/api	1.201s
+?   	pulsemetrics/internal/storage	[no test files]

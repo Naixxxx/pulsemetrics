@@ -1,0 +1,32 @@
+rule_files:
+  - rules.yml
+evaluation_interval: 5s
+tests:
+  - name: Five anomalies do not trigger the alert
+    interval: 5s
+    input_series:
+      - series: 'pulse_anomalies_total{instance="a"}'
+        values: '0 0 0 0 0 0 1 2 3 4 5 5 5'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PulseAnomalyBurst
+        exp_alerts: []
+  - name: Six anomalies across two replicas trigger and then expire
+    interval: 5s
+    input_series:
+      - series: 'pulse_anomalies_total{instance="a"}'
+        values: '0 0 0 0 0 0 1 2 3 3+0x16'
+      - series: 'pulse_anomalies_total{instance="b"}'
+        values: '0 0 0 0 0 0 0 0 0 1 2 3+0x14'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: PulseAnomalyBurst
+        exp_alerts:
+          - exp_labels:
+              service: pulsemetrics
+              severity: warning
+            exp_annotations:
+              summary: За последнюю минуту обнаружено более пяти аномальных событий
+      - eval_time: 2m
+        alertname: PulseAnomalyBurst
+        exp_alerts: []

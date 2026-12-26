@@ -1,0 +1,6 @@
+FROM scratch
+COPY pulse /pulse
+USER 65532:65532
+ENV HTTP_ADDR=:8080
+EXPOSE 8080
+ENTRYPOINT ["/pulse"]

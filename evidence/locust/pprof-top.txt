@@ -1,0 +1,29 @@
+File: pulse
+Build ID: bebfb3afdd4838ec88d3b1ff69a7664acacd9e5f
+Type: cpu
+Time: 2026-12-19 21:41:37 MSK
+Duration: 25s, Total samples = 10.34s (41.36%)
+Showing nodes accounting for 4.69s, 45.36% of 10.34s total
+Dropped 462 nodes (cum <= 0.05s)
+Showing top 20 nodes out of 246
+      flat  flat%   sum%        cum   cum%
+     1.74s 16.83% 16.83%      1.74s 16.83%  internal/runtime/syscall/linux.Syscall6
+     0.56s  5.42% 22.24%      0.56s  5.42%  runtime.futex
+     0.44s  4.26% 26.50%      0.76s  7.35%  encoding/json.checkValid
+     0.22s  2.13% 28.63%      0.22s  2.13%  internal/strconv.readFloat
+     0.20s  1.93% 30.56%      2.31s 22.34%  encoding/json.(*decodeState).object
+     0.20s  1.93% 32.50%      0.24s  2.32%  encoding/json.(*decodeState).rescanLiteral
+     0.14s  1.35% 33.85%      0.14s  1.35%  runtime.memmove
+     0.12s  1.16% 35.01%      0.12s  1.16%  runtime.nextFreeFast (inline)
+     0.11s  1.06% 36.07%      0.12s  1.16%  encoding/json.stateInString
+     0.11s  1.06% 37.14%      0.11s  1.06%  runtime.procyieldAsm
+     0.11s  1.06% 38.20%      0.23s  2.22%  runtime.stealWork
+     0.09s  0.87% 39.07%      0.10s  0.97%  runtime.(*mspan).writeHeapBitsSmall
+     0.09s  0.87% 39.94%      0.88s  8.51%  runtime.mallocgc
+     0.09s  0.87% 40.81%      0.09s  0.87%  runtime.memclrNoHeapPointers
+     0.08s  0.77% 41.59%      0.15s  1.45%  encoding/json.stateBeginValue
+     0.08s  0.77% 42.36%      0.11s  1.06%  reflect.(*rtype).Name
+     0.08s  0.77% 43.13%      0.20s  1.93%  runtime.lock2
+     0.08s  0.77% 43.91%      0.08s  0.77%  runtime.unlock2
+     0.08s  0.77% 44.68%      0.08s  0.77%  time.runtimeNow
+     0.07s  0.68% 45.36%      0.07s  0.68%  aeshashbody

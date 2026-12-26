@@ -1,0 +1,37 @@
+[
+  {
+    "job": "cadvisor",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:23.15140711Z"
+  },
+  {
+    "job": "kube-state-metrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:25.008419937Z"
+  },
+  {
+    "job": "pulsemetrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:23.421545918Z"
+  },
+  {
+    "job": "pulsemetrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:25.651515173Z"
+  },
+  {
+    "job": "pulsemetrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:24.412790364Z"
+  },
+  {
+    "job": "pulsemetrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:24.581422591Z"
+  },
+  {
+    "job": "pulsemetrics",
+    "health": "up",
+    "lastScrape": "2026-12-26T12:44:24.262429269Z"
+  }
+]

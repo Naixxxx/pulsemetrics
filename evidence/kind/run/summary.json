@@ -1,0 +1,22 @@
+[
+  {
+    "target_rps": 500,
+    "requests": 150350,
+    "failed": 0,
+    "success_pct": 100.0,
+    "success_rps": 500.06,
+    "p95_ms": 37.0,
+    "p99_ms": 47.0,
+    "passed": true
+  },
+  {
+    "target_rps": 1250,
+    "requests": 376011,
+    "failed": 0,
+    "success_pct": 100.0,
+    "success_rps": 1249.81,
+    "p95_ms": 26.0,
+    "p99_ms": 54.0,
+    "passed": true
+  }
+]

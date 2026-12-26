@@ -1,0 +1,7 @@
+.local/
+.env
+*.pprof
+*.test
+/evidence/kind/kubeconfig*
+__pycache__/
+*.pyc

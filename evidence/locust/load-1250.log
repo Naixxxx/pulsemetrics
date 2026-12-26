@@ -1,0 +1,22 @@
+[2026-12-19 21:46:38,925] sora/INFO/locust.main: Starting Locust 2.43.1
+[2026-12-19 21:46:38,925] sora/INFO/locust.main: Run time limit set to 61 seconds
+[2026-12-19 21:46:38,926] sora/WARNING/locust.runners: Your selected spawn rate is very high (>100), and this is known to sometimes cause issues. Do you really need to ramp up that fast?
+[2026-12-19 21:46:38,926] sora/INFO/locust.runners: Ramping to 125 users at a rate of 125.00 per second
+[2026-12-19 21:46:38,929] sora/INFO/locust.runners: All users spawned: {"Device": 125} (125 total users)
+[2026-12-19 21:46:38,929] sora/INFO/locust.runners: Resetting stats
+
+[2026-12-19 21:47:39,772] sora/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-19 21:47:39,803] sora/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     /metrics                                                                       76125     0(0.00%) |     20       0      69     17 | 1250.60        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     76125     0(0.00%) |     20       0      69     17 | 1250.60        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     /metrics                                                                               17     22     27     32     43     49     54     56     62     67     70  76125
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             17     22     27     32     43     49     54     56     62     67     70  76125
+
