@@ -134,7 +134,6 @@ bash tests/cluster-load.sh
 
 ## Доказательства и документация
 
-- [Отчёт](docs/report.docx) и [презентация](docs/presentation.pptx)
 - [Результаты проверки аналитики](evidence/local/quality.json) и [кэша](evidence/local/cache.json)
 - [Локальные тесты и профиль CPU](evidence/locust/)
 - [Итоговый тест Kubernetes](evidence/kind/run/summary.json) и [хронология HPA](evidence/kind/run/scaling-timeline.tsv)
